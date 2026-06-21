@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Login — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div class="auth-shell">
+  <div class="auth-side">
+    <div class="tag-line">Boarding Pass System</div>
+    <h2>Your seat,<br/>booked in<br/>seconds.</h2>
+    <p>ICT BD Bus Services Ltd. — search routes, pick your seat, and pay online instead of queuing at the counter.</p>
+    <div class="ticket-stub">
+      <div class="route">DHK → CTG</div>
+      <div class="meta">SEAT S14 · GL-1001 · AC</div>
+    </div>
+  </div>
+
+  <div class="auth-form">
+    <div class="card">
+      <h1>Welcome back</h1>
+      <p class="sub">Log in to manage your bus tickets.</p>
+
+      <div class="alert" id="alertBox"></div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" required placeholder="••••••••" />
+        </div>
+        <button class="btn" type="submit" id="submitBtn" style="width:100%;">Log In</button>
+      </form>
+
+      <div class="form-foot">
+        Don't have an account? <a href="register.html" style="color:var(--amber-deep); font-weight:600;">Register here</a>
+      </div>
+      <div class="form-foot" style="margin-top:18px; font-family:var(--font-mono); font-size:11px;">
+        Demo admin: admin@busticketing.com / Admin@123<br/>
+        (after running the seed script)
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  const form = document.getElementById("loginForm");
+  const alertBox = document.getElementById("alertBox");
+  const submitBtn = document.getElementById("submitBtn");
+
+  if (Auth.getToken()) {
+    window.location.href = "dashboard.html";
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert(alertBox);
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Logging in...";
+
+    try {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      const data = await api("/api/auth/login", {
+        method: "POST",
+        auth: false,
+        body: { email, password },
+      });
+
+      Auth.setSession(data.access_token, data.user);
+      window.location.href = "dashboard.html";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Log In";
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Register — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div class="auth-shell">
+  <div class="auth-side">
+    <div class="tag-line">Boarding Pass System</div>
+    <h2>Create your<br/>passenger<br/>account.</h2>
+    <p>Register once, then book and manage tickets across every route we operate.</p>
+    <div class="ticket-stub">
+      <div class="route">DHK → SYL</div>
+      <div class="meta">SEAT S07 · SP-2002 · AC</div>
+    </div>
+  </div>
+
+  <div class="auth-form">
+    <div class="card">
+      <h1>Create account</h1>
+      <p class="sub">Registers a Customer account.</p>
+
+      <div class="alert" id="alertBox"></div>
+
+      <form id="registerForm">
+        <div class="field">
+          <label for="fullName">Full name</label>
+          <input type="text" id="fullName" required placeholder="Md. Rahim Uddin" />
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="phone">Phone</label>
+          <input type="text" id="phone" required placeholder="017XXXXXXXX" />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" required minlength="6" placeholder="At least 6 characters" />
+        </div>
+        <button class="btn" type="submit" id="submitBtn" style="width:100%;">Register</button>
+      </form>
+
+      <div class="form-foot">
+        Already have an account? <a href="index.html" style="color:var(--amber-deep); font-weight:600;">Log in</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  const form = document.getElementById("registerForm");
+  const alertBox = document.getElementById("alertBox");
+  const submitBtn = document.getElementById("submitBtn");
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert(alertBox);
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating account...";
+
+    try {
+      await api("/api/auth/register", {
+        method: "POST",
+        auth: false,
+        body: {
+          full_name: document.getElementById("fullName").value.trim(),
+          email: document.getElementById("email").value.trim(),
+          phone: document.getElementById("phone").value.trim(),
+          password: document.getElementById("password").value,
+        },
+      });
+
+      showAlert(alertBox, "Account created! Redirecting to login...", "success");
+      setTimeout(() => (window.location.href = "index.html"), 1200);
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Register";
+    }
+  });
+</script>
+</body>
+</html>

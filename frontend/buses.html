@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bus Management — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1>Bus Management</h1>
+    <p>Add, search, update, or remove buses in the fleet.</p>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <h2 id="formTitle">Add a bus</h2>
+    <form id="busForm">
+      <input type="hidden" id="busId" />
+      <div class="grid">
+        <div class="field"><label>Bus name</label><input id="busName" required placeholder="Green Line Express" /></div>
+        <div class="field"><label>Bus number</label><input id="busNumber" required placeholder="GL-1001" /></div>
+        <div class="field"><label>Total seats</label><input id="totalSeats" type="number" min="1" required /></div>
+        <div class="field">
+          <label>Bus type</label>
+          <select id="busType">
+            <option value="AC">AC</option>
+            <option value="Non-AC">Non-AC</option>
+          </select>
+        </div>
+        <div class="field"><label>Image URL</label><input id="busImageUrl" placeholder="https://..." /></div>
+      </div>
+      <button class="btn" type="submit" id="submitBtn">Add Bus</button>
+      <button class="btn secondary" type="button" id="cancelEditBtn" style="display:none;">Cancel edit</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Fleet</h2>
+    <div class="toolbar">
+      <input id="searchInput" placeholder="Search by name or number..." />
+      <button class="btn secondary small" id="searchBtn">Search</button>
+      <button class="btn secondary small" id="resetBtn">Reset</button>
+    </div>
+    <table>
+      <thead><tr><th>Image</th><th>ID</th><th>Name</th><th>Number</th><th>Seats</th><th>Type</th><th>Actions</th></tr></thead>
+      <tbody id="busTableBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none;">
+      <div class="icon">🚌</div>No buses found.
+    </div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("buses.html");
+
+  const alertBox = document.getElementById("alertBox");
+  const form = document.getElementById("busForm");
+  const tbody = document.getElementById("busTableBody");
+  const emptyState = document.getElementById("emptyState");
+
+  function rowHtml(bus) {
+    return `
+      <tr>
+        <td><img src="${bus.image_url || 'https://via.placeholder.com/100x60?text=No+Image'}" style="width:80px;height:50px;object-fit:cover;border-radius:4px;" /></td>
+        <td>${bus.id}</td>
+        <td>${bus.bus_name}</td>
+        <td>${bus.bus_number}</td>
+        <td>${bus.total_seats}</td>
+        <td>${bus.bus_type}</td>
+        <td class="row-actions">
+          <button class="btn secondary small" onclick='editBus(${JSON.stringify(bus)})'>Edit</button>
+          <button class="btn danger small" onclick="deleteBus(${bus.id})">Delete</button>
+        </td>
+      </tr>`;
+  }
+
+  async function loadBuses(keyword = "") {
+    try {
+      const path = keyword ? `/api/buses/search?keyword=${encodeURIComponent(keyword)}` : "/api/buses/";
+      const buses = await api(path);
+      tbody.innerHTML = buses.map(rowHtml).join("");
+      emptyState.style.display = buses.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  function editBus(bus) {
+    document.getElementById("formTitle").textContent = `Editing bus #${bus.id}`;
+    document.getElementById("busId").value = bus.id;
+    document.getElementById("busName").value = bus.bus_name;
+    document.getElementById("busNumber").value = bus.bus_number;
+    document.getElementById("totalSeats").value = bus.total_seats;
+    document.getElementById("busType").value = bus.bus_type;
+    document.getElementById("busImageUrl").value = bus.image_url || "";
+    document.getElementById("submitBtn").textContent = "Update Bus";
+    document.getElementById("cancelEditBtn").style.display = "inline-block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetForm() {
+    form.reset();
+    document.getElementById("busId").value = "";
+    document.getElementById("formTitle").textContent = "Add a bus";
+    document.getElementById("submitBtn").textContent = "Add Bus";
+    document.getElementById("cancelEditBtn").style.display = "none";
+  }
+
+  document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert(alertBox);
+
+    const payload = {
+      bus_name: document.getElementById("busName").value.trim(),
+      bus_number: document.getElementById("busNumber").value.trim(),
+      total_seats: parseInt(document.getElementById("totalSeats").value, 10),
+      bus_type: document.getElementById("busType").value,
+      image_url: document.getElementById("busImageUrl").value.trim() || null,
+    };
+
+    const busId = document.getElementById("busId").value;
+
+    try {
+      if (busId) {
+        await api(`/api/buses/${busId}`, { method: "PUT", body: payload });
+        showAlert(alertBox, "Bus updated successfully.", "success");
+      } else {
+        await api("/api/buses/", { method: "POST", body: payload });
+        showAlert(alertBox, "Bus added successfully.", "success");
+      }
+      resetForm();
+      loadBuses();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  });
+
+  async function deleteBus(id) {
+    if (!confirm("Delete this bus? This cannot be undone.")) return;
+    try {
+      await api(`/api/buses/${id}`, { method: "DELETE" });
+      loadBuses();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  document.getElementById("searchBtn").addEventListener("click", () => {
+    loadBuses(document.getElementById("searchInput").value.trim());
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    document.getElementById("searchInput").value = "";
+    loadBuses();
+  });
+
+  loadBuses();
+</script>
+</body>
+</html>

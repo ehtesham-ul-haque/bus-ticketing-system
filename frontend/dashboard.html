@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1 id="greeting">Dashboard</h1>
+    <p>System monitoring overview.</p>
+  </div>
+
+  <div class="grid" id="statGrid">
+    <div class="stat-card"><div class="num">—</div><div class="label">Buses</div></div>
+    <div class="stat-card"><div class="num">—</div><div class="label">Routes</div></div>
+    <div class="stat-card"><div class="num">—</div><div class="label">Schedules</div></div>
+    <div class="stat-card"><div class="num">—</div><div class="label">My / Total Bookings</div></div>
+  </div>
+
+  <div class="panel" style="margin-top:24px;">
+    <h2>Quick actions</h2>
+    <div class="toolbar">
+      <a class="btn" href="schedules-view.html">Search & Book a Ticket</a>
+      <a class="btn secondary" href="history.html">View My Bookings</a>
+      <a class="btn secondary admin-only" href="buses.html" style="display:none;">Manage Buses</a>
+      <a class="btn secondary admin-only" href="reports.html" style="display:none;">View Reports</a>
+    </div>
+  </div>
+</div>
+
+<footer class="note">ICT BD Bus Services Ltd. — Web-Based Bus Ticketing Management System</footer>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("dashboard.html");
+
+  const user = Auth.getUser();
+  document.getElementById("greeting").textContent = `Welcome, ${user.full_name.split(" ")[0]}`;
+
+  if (user.role === "admin" || user.role === "staff") {
+    document.querySelectorAll(".admin-only").forEach((el) => (el.style.display = "inline-block"));
+  }
+
+  async function loadStats() {
+    const cards = document.querySelectorAll("#statGrid .stat-card .num");
+    try {
+      const buses = await api("/api/buses/", { auth: false });
+      cards[0].textContent = buses.length;
+    } catch (e) { cards[0].textContent = "—"; }
+
+    try {
+      const routes = await api("/api/routes/", { auth: false });
+      cards[1].textContent = routes.length;
+    } catch (e) { cards[1].textContent = "—"; }
+
+    try {
+      const schedules = await api("/api/schedules/", { auth: false });
+      cards[2].textContent = schedules.length;
+    } catch (e) { cards[2].textContent = "—"; }
+
+    try {
+      const path = (user.role === "admin" || user.role === "staff") ? "/api/bookings/" : "/api/bookings/history";
+      const bookings = await api(path);
+      cards[3].textContent = bookings.length;
+    } catch (e) { cards[3].textContent = "—"; }
+  }
+
+  loadStats();
+</script>
+</body>
+</html>

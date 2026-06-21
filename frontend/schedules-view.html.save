@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Search & Book — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1>Search & Book</h1>
+    <p>Find a schedule, choose your seat, and confirm your ticket.</p>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <h2>Search a bus</h2>
+    <div class="toolbar">
+      <input id="sourceFilter" placeholder="From (e.g. Dhaka)" />
+      <input id="destFilter" placeholder="To (e.g. Chattogram)" />
+      <button class="btn small" id="searchBtn">Search</button>
+      <button class="btn secondary small" id="resetBtn">Show all</button>
+    </div>
+  </div>
+
+  <div class="panel" id="resultsPanel">
+    <h2>Available schedules</h2>
+    <div id="scheduleList"></div>
+    <div class="empty-state" id="emptyState" style="display:none;"><div class="icon">🚌</div>No schedules match your search.</div>
+  </div>
+
+  <div class="panel" id="seatPanel" style="display:none;">
+    <h2 id="seatPanelTitle">Choose your seat</h2>
+    <div id="seatMapInfo" style="color:var(--ink-soft); font-size:13px; margin-bottom:8px;"></div>
+    <div class="seat-map" id="seatMap"></div>
+    <div class="field" style="max-width:300px;">
+      <label>Passenger name</label>
+      <input id="passengerName" placeholder="Full name on the ticket" />
+    </div>
+    <button class="btn" id="confirmBookingBtn" disabled>Confirm Booking</button>
+    <button class="btn secondary" id="closeSeatPanelBtn">Cancel</button>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("schedules-view.html");
+
+  const alertBox = document.getElementById("alertBox");
+  const scheduleList = document.getElementById("scheduleList");
+  const emptyState = document.getElementById("emptyState");
+  const seatPanel = document.getElementById("seatPanel");
+  const seatMap = document.getElementById("seatMap");
+  const confirmBtn = document.getElementById("confirmBookingBtn");
+
+  let activeSchedule = null;
+  let selectedSeat = null;
+
+  function scheduleCardHtml(s) {
+    return `
+      <div class="schedule-card">
+        <div>
+          <div class="route-line">${s.source || "—"} → ${s.destination || "—"}</div>
+          <div class="details">${s.bus_name || ""} · ${s.bus_type || ""} · Departs ${s.departure_time} · Arrives ${s.arrival_time}</div>
+          <div class="seats-left">${s.available_seats} seat(s) available</div>
+        </div>
+        <button class="btn" ${s.available_seats <= 0 ? "disabled" : ""} onclick="openSeatSelection(${s.id})">
+          ${s.available_seats <= 0 ? "Sold out" : "Select seat"}
+        </button>
+      </div>`;
+  }
+
+  async function loadSchedules(source = "", destination = "") {
+    try {
+      let path = "/api/schedules/";
+      if (source || destination) {
+        const params = new URLSearchParams();
+        if (source) params.set("source", source);
+        if (destination) params.set("destination", destination);
+        path = `/api/schedules/search?${params.toString()}`;
+      }
+      const schedules = await api(path, { auth: false });
+      scheduleList.innerHTML = schedules.map(scheduleCardHtml).join("");
+      emptyState.style.display = schedules.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  async function openSeatSelection(scheduleId) {
+    hideAlert(alertBox);
+    try {
+      const seatInfo = await api(`/api/schedules/${scheduleId}/available-seats`, { auth: false });
+      const schedule = await api(`/api/schedules/${scheduleId}`, { auth: false });
+
+      activeSchedule = schedule;
+      selectedSeat = null;
+      confirmBtn.disabled = true;
+
+      document.getElementById("seatPanelTitle").textContent =
+        `Choose your seat — ${schedule.source} → ${schedule.destination}`;
+      document.getElementById("seatMapInfo").textContent =
+        `${seatInfo.available_seats} of ${seatInfo.total_seats} seats available. Taken seats are greyed out.`;
+
+      const totalSeats = seatInfo.total_seats || 40;
+      const taken = new Set(seatInfo.booked_seat_numbers || []);
+
+      let html = "";
+      for (let i = 1; i <= totalSeats; i++) {
+const rowNum = Math.floor((i - 1) / 4);
+        const colNum = (i - 1) % 4;
+        const rowLetter = String.fromCharCode(65 + rowNum);
+        const seatNo = `${rowLetter}${colNum + 1}`;        const isTaken = taken.has(seatNo);
+        html += `<div class="seat ${isTaken ? "taken" : ""}" data-seat="${seatNo}" ${isTaken ? "" : `onclick="selectSeat('${seatNo}')"`}>${seatNo}</div>`;
+        if (i % 4 === 0) html += `<div class="aisle"></div>`;
+      }
+      seatMap.innerHTML = html;
+
+      seatPanel.style.display = "block";
+      seatPanel.scrollIntoView({ behavior: "smooth" });
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  function selectSeat(seatNo) {
+    document.querySelectorAll(".seat.selected").forEach((el) => el.classList.remove("selected"));
+    const el = document.querySelector(`.seat[data-seat="${seatNo}"]`);
+    if (el) el.classList.add("selected");
+    selectedSeat = seatNo;
+    confirmBtn.disabled = false;
+  }
+
+  document.getElementById("closeSeatPanelBtn").addEventListener("click", () => {
+    seatPanel.style.display = "none";
+    activeSchedule = null;
+    selectedSeat = null;
+  });
+
+  confirmBtn.addEventListener("click", async () => {
+    if (!activeSchedule || !selectedSeat) return;
+    hideAlert(alertBox);
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Booking...";
+
+    try {
+      const booking = await api("/api/bookings/", {
+        method: "POST",
+        body: {
+          schedule_id: activeSchedule.id,
+          seat_number: selectedSeat,
+          passenger_name: document.getElementById("passengerName").value.trim() || undefined,
+        },
+      });
+
+      showAlert(alertBox, `Booked! Seat ${booking.seat_number} confirmed. Redirecting to payment...`, "success");
+      setTimeout(() => {
+        window.location.href = `payment.html?booking_id=${booking.id}`;
+      }, 1000);
+    } catch (err) {
+      showAlert(alertBox, err.message);
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = "Confirm Booking";
+    }
+  });
+
+  document.getElementById("searchBtn").addEventListener("click", () => {
+    loadSchedules(document.getElementById("sourceFilter").value.trim(), document.getElementById("destFilter").value.trim());
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    document.getElementById("sourceFilter").value = "";
+    document.getElementById("destFilter").value = "";
+    loadSchedules();
+  });
+
+  loadSchedules();
+</script>
+</body>
+</html>

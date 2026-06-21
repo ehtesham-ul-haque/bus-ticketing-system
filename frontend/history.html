@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Bookings — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1 id="pageTitle">My Bookings</h1>
+    <p id="pageSub">Your booking history. Cancel a booking if your plans change.</p>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <table>
+      <thead><tr><th>ID</th><th>Schedule</th><th>Seat</th><th>Booked on</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="bookingTableBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none;"><div class="icon">🎟️</div>No bookings yet. <a href="schedules-view.html">Book your first ticket</a>.</div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("history.html");
+
+  const alertBox = document.getElementById("alertBox");
+  const tbody = document.getElementById("bookingTableBody");
+  const emptyState = document.getElementById("emptyState");
+  const user = Auth.getUser();
+  const isStaff = user.role === "admin" || user.role === "staff";
+
+  if (isStaff) {
+    document.getElementById("pageTitle").textContent = "All Bookings";
+    document.getElementById("pageSub").textContent = "Every booking made on the platform.";
+  }
+
+  function rowHtml(b) {
+    const date = b.booking_date ? new Date(b.booking_date).toLocaleString() : "—";
+    const canCancel = b.booking_status !== "Cancelled";
+    return `
+      <tr>
+        <td>#${b.id}</td>
+        <td>${b.schedule_id}</td>
+        <td>${b.seat_number}</td>
+        <td>${date}</td>
+        <td><span class="badge ${b.booking_status.toLowerCase()}">${b.booking_status}</span></td>
+        <td class="row-actions">
+          <a class="btn secondary small" href="payment.html?booking_id=${b.id}">View / Pay</a>
+          ${canCancel ? `<button class="btn danger small" onclick="cancelBooking(${b.id})">Cancel</button>` : ""}
+        </td>
+      </tr>`;
+  }
+
+  async function loadBookings() {
+    try {
+      const path = isStaff ? "/api/bookings/" : "/api/bookings/history";
+      const bookings = await api(path);
+      tbody.innerHTML = bookings.map(rowHtml).join("");
+      emptyState.style.display = bookings.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  async function cancelBooking(id) {
+    if (!confirm("Cancel this booking? The seat will be released.")) return;
+    try {
+      await api(`/api/bookings/${id}/cancel`, { method: "PATCH", body: { reason: "Cancelled by user" } });
+      loadBookings();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  loadBookings();
+</script>
+</body>
+</html>

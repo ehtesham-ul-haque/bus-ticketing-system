@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Route Management — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1>Route Management</h1>
+    <p>Define the source, destination, and distance for each route.</p>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <h2 id="formTitle">Add a route</h2>
+    <form id="routeForm">
+      <input type="hidden" id="routeId" />
+      <div class="grid">
+        <div class="field"><label>Source</label><input id="source" required placeholder="Dhaka" /></div>
+        <div class="field"><label>Destination</label><input id="destination" required placeholder="Chattogram" /></div>
+        <div class="field"><label>Distance (km)</label><input id="distance" type="number" min="1" required /></div>
+      </div>
+      <button class="btn" type="submit" id="submitBtn">Add Route</button>
+      <button class="btn secondary" type="button" id="cancelEditBtn" style="display:none;">Cancel edit</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Routes</h2>
+    <div class="toolbar">
+      <input id="sourceFilter" placeholder="Filter by source..." />
+      <input id="destFilter" placeholder="Filter by destination..." />
+      <button class="btn secondary small" id="searchBtn">Search</button>
+      <button class="btn secondary small" id="resetBtn">Reset</button>
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>Source</th><th>Destination</th><th>Distance (km)</th><th>Actions</th></tr></thead>
+      <tbody id="routeTableBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none;"><div class="icon">🛣️</div>No routes found.</div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("routes.html");
+
+  const alertBox = document.getElementById("alertBox");
+  const form = document.getElementById("routeForm");
+  const tbody = document.getElementById("routeTableBody");
+  const emptyState = document.getElementById("emptyState");
+
+  function rowHtml(r) {
+    return `
+      <tr>
+        <td>${r.id}</td><td>${r.source}</td><td>${r.destination}</td><td>${r.distance_km}</td>
+        <td class="row-actions">
+          <button class="btn secondary small" onclick='editRoute(${JSON.stringify(r)})'>Edit</button>
+          <button class="btn danger small" onclick="deleteRoute(${r.id})">Delete</button>
+        </td>
+      </tr>`;
+  }
+
+  async function loadRoutes(source = "", destination = "") {
+    try {
+      let path = "/api/routes/";
+      if (source || destination) {
+        const params = new URLSearchParams();
+        if (source) params.set("source", source);
+        if (destination) params.set("destination", destination);
+        path = `/api/routes/search?${params.toString()}`;
+      }
+      const routes = await api(path);
+      tbody.innerHTML = routes.map(rowHtml).join("");
+      emptyState.style.display = routes.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  function editRoute(r) {
+    document.getElementById("formTitle").textContent = `Editing route #${r.id}`;
+    document.getElementById("routeId").value = r.id;
+    document.getElementById("source").value = r.source;
+    document.getElementById("destination").value = r.destination;
+    document.getElementById("distance").value = r.distance_km;
+    document.getElementById("submitBtn").textContent = "Update Route";
+    document.getElementById("cancelEditBtn").style.display = "inline-block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetForm() {
+    form.reset();
+    document.getElementById("routeId").value = "";
+    document.getElementById("formTitle").textContent = "Add a route";
+    document.getElementById("submitBtn").textContent = "Add Route";
+    document.getElementById("cancelEditBtn").style.display = "none";
+  }
+  document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert(alertBox);
+
+    const payload = {
+      source: document.getElementById("source").value.trim(),
+      destination: document.getElementById("destination").value.trim(),
+      distance_km: parseInt(document.getElementById("distance").value, 10),
+    };
+    const routeId = document.getElementById("routeId").value;
+
+    try {
+      if (routeId) {
+        await api(`/api/routes/${routeId}`, { method: "PUT", body: payload });
+        showAlert(alertBox, "Route updated successfully.", "success");
+      } else {
+        await api("/api/routes/", { method: "POST", body: payload });
+        showAlert(alertBox, "Route added successfully.", "success");
+      }
+      resetForm();
+      loadRoutes();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  });
+
+  async function deleteRoute(id) {
+    if (!confirm("Delete this route?")) return;
+    try {
+      await api(`/api/routes/${id}`, { method: "DELETE" });
+      loadRoutes();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  document.getElementById("searchBtn").addEventListener("click", () => {
+    loadRoutes(document.getElementById("sourceFilter").value.trim(), document.getElementById("destFilter").value.trim());
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    document.getElementById("sourceFilter").value = "";
+    document.getElementById("destFilter").value = "";
+    loadRoutes();
+  });
+
+  loadRoutes();
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Schedule Management — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1>Schedule Management</h1>
+    <p>Assign a bus to a route with departure and arrival times.</p>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <h2 id="formTitle">Add a schedule</h2>
+    <form id="scheduleForm">
+      <input type="hidden" id="scheduleId" />
+      <div class="grid">
+        <div class="field"><label>Bus</label><select id="busSelect" required></select></div>
+        <div class="field"><label>Route</label><select id="routeSelect" required></select></div>
+        <div class="field"><label>Departure time</label><input id="departureTime" placeholder="2026-06-25 08:00" required /></div>
+        <div class="field"><label>Arrival time</label><input id="arrivalTime" placeholder="2026-06-25 14:00" required /></div>
+        <div class="field"><label>Available seats</label><input id="availableSeats" type="number" min="0" required /></div>
+      </div>
+      <button class="btn" type="submit" id="submitBtn">Add Schedule</button>
+      <button class="btn secondary" type="button" id="cancelEditBtn" style="display:none;">Cancel edit</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Schedules</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Route</th><th>Bus</th><th>Departure</th><th>Arrival</th><th>Seats left</th><th>Actions</th></tr></thead>
+      <tbody id="scheduleTableBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none;"><div class="icon">🗓️</div>No schedules found.</div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("schedules.html");
+
+  const alertBox = document.getElementById("alertBox");
+  const form = document.getElementById("scheduleForm");
+  const tbody = document.getElementById("scheduleTableBody");
+  const emptyState = document.getElementById("emptyState");
+  const busSelect = document.getElementById("busSelect");
+  const routeSelect = document.getElementById("routeSelect");
+
+  async function loadDropdowns() {
+    const buses = await api("/api/buses/");
+    busSelect.innerHTML = buses.map((b) => `<option value="${b.id}">${b.bus_name} (${b.bus_number})</option>`).join("");
+
+    const routes = await api("/api/routes/");
+    routeSelect.innerHTML = routes.map((r) => `<option value="${r.id}">${r.source} → ${r.destination}</option>`).join("");
+  }
+
+  function rowHtml(s) {
+    return `
+      <tr>
+        <td>${s.id}</td>
+        <td>${s.source || "—"} → ${s.destination || "—"}</td>
+        <td>${s.bus_name || "—"} (${s.bus_type || ""})</td>
+        <td>${s.departure_time}</td>
+        <td>${s.arrival_time}</td>
+        <td>${s.available_seats}</td>
+        <td class="row-actions">
+          <button class="btn secondary small" onclick='editSchedule(${JSON.stringify(s)})'>Edit</button>
+          <button class="btn danger small" onclick="deleteSchedule(${s.id})">Delete</button>
+        </td>
+      </tr>`;
+  }
+
+  async function loadSchedules() {
+    try {
+      const schedules = await api("/api/schedules/", { auth: false });
+      tbody.innerHTML = schedules.map(rowHtml).join("");
+      emptyState.style.display = schedules.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  function editSchedule(s) {
+    document.getElementById("formTitle").textContent = `Editing schedule #${s.id}`;
+    document.getElementById("scheduleId").value = s.id;
+    busSelect.value = s.bus_id;
+    routeSelect.value = s.route_id;
+    document.getElementById("departureTime").value = s.departure_time;
+    document.getElementById("arrivalTime").value = s.arrival_time;
+    document.getElementById("availableSeats").value = s.available_seats;
+    document.getElementById("submitBtn").textContent = "Update Schedule";
+    document.getElementById("cancelEditBtn").style.display = "inline-block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetForm() {
+    form.reset();
+    document.getElementById("scheduleId").value = "";
+    document.getElementById("formTitle").textContent = "Add a schedule";
+    document.getElementById("submitBtn").textContent = "Add Schedule";
+    document.getElementById("cancelEditBtn").style.display = "none";
+  }
+  document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert(alertBox);
+
+    const payload = {
+      bus_id: parseInt(busSelect.value, 10),
+      route_id: parseInt(routeSelect.value, 10),
+      departure_time: document.getElementById("departureTime").value.trim(),
+      arrival_time: document.getElementById("arrivalTime").value.trim(),
+      available_seats: parseInt(document.getElementById("availableSeats").value, 10),
+    };
+    const scheduleId = document.getElementById("scheduleId").value;
+
+    try {
+      if (scheduleId) {
+        await api(`/api/schedules/${scheduleId}`, { method: "PUT", body: payload });
+        showAlert(alertBox, "Schedule updated successfully.", "success");
+      } else {
+        await api("/api/schedules/", { method: "POST", body: payload });
+        showAlert(alertBox, "Schedule added successfully.", "success");
+      }
+      resetForm();
+      loadSchedules();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  });
+
+  async function deleteSchedule(id) {
+    if (!confirm("Delete this schedule?")) return;
+    try {
+      await api(`/api/schedules/${id}`, { method: "DELETE" });
+      loadSchedules();
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  loadDropdowns().then(loadSchedules);
+</script>
+</body>
+</html>

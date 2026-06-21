@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Reports — ICT BD Bus Services</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="nav-mount"></div>
+
+<div class="page">
+  <div class="page-header">
+    <h1>Reports</h1>
+    <p>Daily booking activity and monthly sales totals.</p>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <h2>Daily booking report</h2>
+    <div class="toolbar">
+      <input type="date" id="reportDate" />
+      <button class="btn small" id="dailyBtn">Run report</button>
+    </div>
+    <div class="grid" id="dailyStats" style="margin-bottom:16px;"></div>
+    <table>
+      <thead><tr><th>Booking ID</th><th>User ID</th><th>Schedule ID</th><th>Seat</th><th>Status</th></tr></thead>
+      <tbody id="dailyTableBody"></tbody>
+    </table>
+    <div class="empty-state" id="dailyEmpty" style="display:none;"><div class="icon">📋</div>No bookings on this date.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Monthly sales report</h2>
+    <div class="toolbar">
+      <select id="monthSelect"></select>
+      <input type="number" id="yearInput" placeholder="Year" style="width:100px;" />
+      <button class="btn small" id="monthlyBtn">Run report</button>
+    </div>
+    <div class="grid" id="monthlyStats" style="margin-bottom:16px;"></div>
+    <table>
+      <thead><tr><th>Date</th><th>Sales (BDT)</th></tr></thead>
+      <tbody id="monthlyTableBody"></tbody>
+    </table>
+    <div class="empty-state" id="monthlyEmpty" style="display:none;"><div class="icon">💵</div>No sales recorded for this month.</div>
+  </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script>
+  Auth.requireLogin();
+  mountNav("reports.html");
+
+  const alertBox = document.getElementById("alertBox");
+  const user = Auth.getUser();
+  if (!(user.role === "admin" || user.role === "staff")) {
+    document.querySelector(".page").innerHTML =
+      `<div class="empty-state"><div class="icon">🔒</div>Reports are only available to admin and staff accounts.</div>`;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById("reportDate").value = today;
+  document.getElementById("yearInput").value = new Date().getFullYear();
+
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  document.getElementById("monthSelect").innerHTML = months
+    .map((m, i) => `<option value="${i + 1}" ${i + 1 === new Date().getMonth() + 1 ? "selected" : ""}>${m}</option>`)
+    .join("");
+
+  async function runDaily() {
+    hideAlert(alertBox);
+    try {
+      const date = document.getElementById("reportDate").value;
+      const report = await api(`/api/reports/daily-bookings?report_date=${date}`);
+
+      document.getElementById("dailyStats").innerHTML = `
+        <div class="stat-card"><div class="num">${report.total_bookings}</div><div class="label">Total bookings</div></div>
+        <div class="stat-card"><div class="num">${report.confirmed_bookings}</div><div class="label">Confirmed</div></div>
+        <div class="stat-card"><div class="num">${report.cancelled_bookings}</div><div class="label">Cancelled</div></div>`;
+
+      const tbody = document.getElementById("dailyTableBody");
+      tbody.innerHTML = report.bookings
+        .map((b) => `<tr><td>#${b.id}</td><td>${b.user_id}</td><td>${b.schedule_id}</td><td>${b.seat_number}</td><td><span class="badge ${b.status.toLowerCase()}">${b.status}</span></td></tr>`)
+        .join("");
+      document.getElementById("dailyEmpty").style.display = report.bookings.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  async function runMonthly() {
+    hideAlert(alertBox);
+    try {
+      const month = document.getElementById("monthSelect").value;
+      const year = document.getElementById("yearInput").value;
+      const report = await api(`/api/reports/monthly-sales?year=${year}&month=${month}`);
+
+      document.getElementById("monthlyStats").innerHTML = `
+        <div class="stat-card"><div class="num">৳${report.total_sales.toFixed(2)}</div><div class="label">Total sales</div></div>
+        <div class="stat-card"><div class="num">${report.total_transactions}</div><div class="label">Transactions</div></div>`;
+
+      const entries = Object.entries(report.daily_breakdown);
+      const tbody = document.getElementById("monthlyTableBody");
+      tbody.innerHTML = entries.map(([date, amount]) => `<tr><td>${date}</td><td>৳${amount.toFixed(2)}</td></tr>`).join("");
+      document.getElementById("monthlyEmpty").style.display = entries.length ? "none" : "block";
+    } catch (err) {
+      showAlert(alertBox, err.message);
+    }
+  }
+
+  document.getElementById("dailyBtn").addEventListener("click", runDaily);
+  document.getElementById("monthlyBtn").addEventListener("click", runMonthly);
+
+  if (user.role === "admin" || user.role === "staff") {
+    runDaily();
+    runMonthly();
+  }
+</script>
+</body>
+</html>
